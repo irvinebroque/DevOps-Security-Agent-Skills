@@ -353,6 +353,7 @@ aws cloudwatch get-metric-statistics \
 ## Related Skills
 
 - [dns-management](../dns-management/) - DNS records for CDN CNAME setup
+- [cloudflare-workers](../../cloudflare/cloudflare-workers/) - Global edge compute and static assets on Cloudflare
 - [cloudflare-pages](../../cloudflare/cloudflare-pages/) - Cloudflare's built-in CDN for Pages projects
 - [reverse-proxy](../reverse-proxy/) - Origin server configuration behind CDN
 - [load-balancing](../load-balancing/) - Multi-origin CDN backends
