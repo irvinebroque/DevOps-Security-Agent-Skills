@@ -1,107 +1,148 @@
 ---
 name: cloudflare-workers
-description: Build and deploy edge functions with Cloudflare Workers and Wrangler. Use for APIs, cron jobs, and edge middleware.
+description: Build and deploy static sites, full-stack web apps, edge APIs, cron jobs, and middleware on Cloudflare Workers using the cf CLI, automatic configuration, previews, and storage bindings.
 license: MIT
 metadata:
   author: devops-skills
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Cloudflare Workers
 
-Deploy JavaScript and TypeScript functions to Cloudflare's global edge network with sub-millisecond cold starts.
+Deploy static sites, full-stack web applications, APIs, and edge middleware to Cloudflare's global network with sub-millisecond cold starts, [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), preview URLs, and Git-connected [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
 
 ## When to Use
 
-- Building lightweight APIs and microservices at the edge.
+- Deploying static sites, SPAs, and full-stack web apps (Vite, Astro, SvelteKit, React Router, Next.js with [vinext](https://vinext.dev/)).
+- Building lightweight APIs, webhooks, and microservices at the edge.
 - Adding middleware (auth, rate limiting, header injection) in front of origin servers.
-- Running cron jobs on a schedule without maintaining infrastructure.
-- Processing webhooks, image transformations, or A/B testing logic.
-- Serving dynamic content from KV, D1, or R2 storage bindings.
+- Running scheduled cron jobs without maintaining infrastructure.
+- Serving dynamic content backed by KV, D1, R2, or Durable Objects bindings.
 
 ## Prerequisites
 
-- Node.js 18+ installed locally.
-- Wrangler CLI: `npm install -g wrangler`.
-- Cloudflare account (free plan supports 100,000 requests/day).
-- Authenticated: `wrangler login` or set `CLOUDFLARE_API_TOKEN`.
+- Node.js 22.18+ (latest LTS or active release; Bun is not supported for loading [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/)).
+- `"type": "module"` in `package.json`.
+- Cloudflare CLI ([`cf`](https://developers.cloudflare.com/cf/)): `npm install --global cf` (or add locally with `npm install --save-dev cf` when importing `cf/config`).
+- Cloudflare account (free plan supports 100,000 Worker requests/day and unlimited static asset requests).
+- Authenticated via `cf auth login` locally, or `CLOUDFLARE_API_TOKEN` (+ `CLOUDFLARE_ACCOUNT_ID`) in CI.
 
 ## Quick Start
 
+`cf` automatically detects supported frameworks and static outputs—you do not need to hand-author a configuration file to get started.
+
 ```bash
-# Scaffold a new Worker project
-npm create cloudflare@latest my-worker
+# 1. Existing app or framework project — auto-detect and configure
+cf init .        # generates cloudflare.config.ts, installs cf + @cloudflare/vite-plugin, adds scripts
+cf dev           # start local dev server (Local Explorer at /cdn-cgi/local/explorer)
+cf auth login    # authenticate in browser (skip if CLOUDFLARE_API_TOKEN is set)
+cf deploy        # build and deploy to Cloudflare Workers
+
+# 2. Brand-new Worker project
+cf init my-worker
 cd my-worker
+cf dev
+cf deploy
 
-# Login to Cloudflare
-npx wrangler login
-
-# Start local development server (port 8787)
-npx wrangler dev
-
-# Deploy to production
-npx wrangler deploy
+# 3. Prebuilt static site directory (Hugo, Zola, MkDocs, Vite < 7, or any SSG)
+npm run build    # or: hugo / zola build / mkdocs build
+cf deploy ./dist # deploys static files directly as an assets-only Worker
 ```
 
-## Essential Wrangler Commands
+You can also connect a GitHub or GitLab repository in the Cloudflare dashboard under **Workers & Pages > Create application > Workers** using [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), which auto-configures repositories that do not have a config file yet.
+
+> **Existing Wrangler projects:** If a repository already has `wrangler.jsonc`, `wrangler.json`, or `wrangler.toml` and no `cloudflare.config.ts`, keep using Wrangler or run `cf migrate` first rather than `cf init .`.
+
+## Full-Stack Frameworks and Next.js
+
+- **Vite & SPA + API apps:** `cf init .` installs `@cloudflare/vite-plugin` and configures `assets.notFoundHandling = "single-page-application"`. Add an `entrypoint` and `assets.runWorkerFirst: ["/api/*"]` when combining an SPA with Worker API routes so `/api/*` requests always reach your Worker.
+- **Static sites with custom `404.html`:** Set `assets: { notFoundHandling: "404-page" }` in `cloudflare.config.ts`.
+- **Next.js on Cloudflare Workers:** Use [vinext](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)) for App Router, Pages Router, RSC, Server Actions, and SSR:
 
 ```bash
-# Local development with remote bindings (KV, D1, R2)
-npx wrangler dev --remote
+# Check Next.js compatibility and add vinext non-destructively
+npx vinext check
+npx vinext init
+npm run dev:vinext
+npm run build:vinext
+npx @vinext/cloudflare deploy
 
-# Deploy to a specific environment
-npx wrangler deploy --env staging
-
-# Set a secret (prompts for value)
-npx wrangler secret put API_TOKEN
-npx wrangler secret put API_TOKEN --env staging
-
-# List secrets
-npx wrangler secret list
-
-# Tail production logs in real time
-npx wrangler tail
-
-# Tail with filters
-npx wrangler tail --status=error --search="timeout"
-
-# View deployment versions
-npx wrangler deployments list
-
-# Rollback to a previous deployment
-npx wrangler rollback
+# Or for Next.js static exports (output: "export")
+npm run build
+cf deploy ./out
 ```
 
-## Wrangler Configuration
+## Essential `cf` Commands
 
-```toml
-# wrangler.toml
-name = "my-api"
-main = "src/index.ts"
-compatibility_date = "2024-09-01"
-compatibility_flags = ["nodejs_compat"]
+```bash
+# Local development on a custom port
+cf dev --port 8788
 
-# Custom routes
-routes = [
-  { pattern = "api.example.com/*", zone_name = "example.com" }
-]
+# Build and validate without deploying (works without credentials)
+cf build
+cf deploy --dry-run
 
-# Or use a workers.dev subdomain
-# workers_dev = true
+# Deploy a named mode (for example, staging)
+cf deploy --mode staging
 
-# Environment variables (non-secret)
-[vars]
-ENVIRONMENT = "production"
-API_VERSION = "v2"
+# Deploy a branch preview URL
+cf previews deploy
+cf previews deploy --preview-name feature-auth
 
-# Staging environment override
-[env.staging]
-name = "my-api-staging"
-routes = [
-  { pattern = "api-staging.example.com/*", zone_name = "example.com" }
-]
-[env.staging.vars]
-ENVIRONMENT = "staging"
+# Manage secrets (prefer --secrets-file over passing secrets on the command line)
+cf deploy --secrets-file .env.secrets
+cf workers secrets update API_TOKEN --worker my-api --type secret_text --text "$API_TOKEN"
+cf workers secrets list --worker my-api
+
+# Stream live production logs (requires observability.enabled = true)
+cf observability tail --worker my-api
+
+# Inspect versions, deployments, and roll back traffic to a prior version
+cf workers versions list --worker my-api
+cf workers deployments list --worker my-api
+cf workers deployments create --worker my-api \
+  --strategy percentage \
+  --versions '[{"version_id":"<VERSION_ID>","percentage":100}]'
+
+# Regenerate .cloudflare/types/index.d.ts from cloudflare.config.ts
+cf workers types
+
+# Discover any Cloudflare API command locally
+cf cli search "create a DNS record"
+```
+
+## Optional Customization (`cloudflare.config.ts`)
+
+After `cf init .` generates `cloudflare.config.ts`, customize modes, custom domains, routes, static asset handling, observability, or bindings using typed builders from `cf/config`. Note that `cloudflare.config.ts` does not have an `assets.directory` field—static assets come from Vite's build (`@cloudflare/vite-plugin`), `cf init .`, or positional `cf deploy ./dist`.
+
+```typescript
+// cloudflare.config.ts
+import { bindings, defineConfig } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig(({ mode }) => {
+  const isStaging = mode === "staging";
+  return {
+    worker: {
+      name: isStaging ? "my-api-staging" : "my-api",
+      entrypoint,
+      compatibilityDate: "2026-11-27",
+      compatibilityFlags: ["nodejs_compat"],
+      observability: { enabled: true },
+      assets: {
+        notFoundHandling: "single-page-application",
+        runWorkerFirst: ["/api/*"],
+      },
+      // Custom domains (automatic TLS); for zone routes, import `triggers` and use triggers.fetch()
+      domains: [isStaging ? "api-staging.example.com" : "api.example.com"],
+      env: {
+        ENVIRONMENT: bindings.text(isStaging ? "staging" : "production"),
+        API_VERSION: bindings.text("v2"),
+        API_TOKEN: bindings.secret(),
+      },
+    },
+  };
+});
 ```
 
 ## Worker Examples
@@ -110,18 +151,11 @@ ENVIRONMENT = "staging"
 
 ```typescript
 // src/index.ts
-export interface Env {
-  ENVIRONMENT: string;
-}
-
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     switch (url.pathname) {
-      case "/":
-        return new Response("OK", { status: 200 });
-
       case "/api/health":
         return Response.json({
           status: "healthy",
@@ -129,20 +163,21 @@ export default {
           timestamp: new Date().toISOString(),
         });
 
-      case "/api/data":
+      case "/api/data": {
         if (request.method !== "POST") {
           return new Response("Method Not Allowed", { status: 405 });
         }
         const body = await request.json();
-        // Process in the background after returning response
+        // Process in the background after returning the response
         ctx.waitUntil(logToAnalytics(body));
         return Response.json({ received: true });
+      }
 
       default:
         return new Response("Not Found", { status: 404 });
     }
   },
-};
+} satisfies ExportedHandler<Env>;
 
 async function logToAnalytics(data: unknown): Promise<void> {
   await fetch("https://analytics.example.com/ingest", {
@@ -157,243 +192,210 @@ async function logToAnalytics(data: unknown): Promise<void> {
 
 ```typescript
 // src/rate-limiter.ts
-interface Env {
-  RATE_LIMIT_KV: KVNamespace;
-  ORIGIN_URL: string;
-}
-
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request, env) {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const key = `ratelimit:${ip}`;
-    const window = 60; // seconds
+    const windowSeconds = 60;
     const maxRequests = 100;
 
-    const current = parseInt((await env.RATE_LIMIT_KV.get(key)) || "0");
+    const current = parseInt((await env.RATE_LIMIT_KV.get(key)) || "0", 10);
 
     if (current >= maxRequests) {
       return new Response("Too Many Requests", {
         status: 429,
-        headers: { "Retry-After": String(window) },
+        headers: { "Retry-After": String(windowSeconds) },
       });
     }
 
     await env.RATE_LIMIT_KV.put(key, String(current + 1), {
-      expirationTtl: window,
+      expirationTtl: windowSeconds,
     });
 
-    // Forward to origin
-    const originRequest = new Request(env.ORIGIN_URL + new URL(request.url).pathname, request);
-    return fetch(originRequest);
+    const originUrl = new URL(request.url);
+    return fetch(new Request(env.ORIGIN_URL + originUrl.pathname, request));
   },
-};
+} satisfies ExportedHandler<Env>;
 ```
 
 ## KV Storage Binding
 
-```toml
-# wrangler.toml
-[[kv_namespaces]]
-binding = "MY_KV"
-id = "abc123def456"
+Add a KV binding under `worker.env` in `cloudflare.config.ts` (omit `id` to let `cf deploy` provision a namespace automatically):
 
-# Preview namespace for local dev
-[[kv_namespaces]]
-binding = "MY_KV"
-id = "abc123def456"
-preview_id = "preview789"
+```typescript
+// cloudflare.config.ts (excerpt)
+env: {
+  MY_KV: bindings.kv({ id: "abc123def456" }),
+},
 ```
 
 ```typescript
 // KV operations in a Worker
-interface Env {
-  MY_KV: KVNamespace;
-}
-
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    // Write with TTL
-    await env.MY_KV.put("session:abc", JSON.stringify({ user: "alice" }), {
-      expirationTtl: 3600,
-    });
-
-    // Read
-    const session = await env.MY_KV.get("session:abc", "json");
-
-    // List keys by prefix
-    const list = await env.MY_KV.list({ prefix: "session:", limit: 100 });
-
-    // Delete
-    await env.MY_KV.delete("session:abc");
-
-    return Response.json({ session, keys: list.keys.length });
-  },
-};
+await env.MY_KV.put("session:abc", JSON.stringify({ user: "alice" }), {
+  expirationTtl: 3600,
+});
+const session = await env.MY_KV.get("session:abc", "json");
+const list = await env.MY_KV.list({ prefix: "session:", limit: 100 });
+await env.MY_KV.delete("session:abc");
 ```
 
 ```bash
-# KV CLI operations
-npx wrangler kv namespace create MY_KV
-npx wrangler kv namespace list
-npx wrangler kv key put --namespace-id=abc123 "config:feature-flags" '{"darkMode":true}'
-npx wrangler kv key get --namespace-id=abc123 "config:feature-flags"
-npx wrangler kv key list --namespace-id=abc123 --prefix="config:"
+# KV CLI operations (add --local to target .cloudflare/state/v3 during development)
+cf kv namespaces create --title MY_KV
+cf kv namespaces list
+cf kv keys put "config:feature-flags" --namespace-id abc123def456 --body '{"darkMode":true}'
+cf kv keys get "config:feature-flags" --namespace-id abc123def456 --text
+cf kv keys list --namespace-id abc123def456 --prefix "config:"
 ```
 
 ## D1 Database Binding
 
-```toml
-# wrangler.toml
-[[d1_databases]]
-binding = "DB"
-database_name = "my-app"
-database_id = "xxxx-yyyy-zzzz"
+Add a D1 binding under `worker.env` in `cloudflare.config.ts`:
+
+```typescript
+// cloudflare.config.ts (excerpt)
+env: {
+  DB: bindings.d1({ name: "my-app", id: "xxxx-yyyy-zzzz" }),
+},
 ```
 
 ```typescript
-// D1 SQL queries in a Worker
-interface Env {
-  DB: D1Database;
-}
+// Parameterized query, insert, and batch in a Worker
+const { results } = await env.DB.prepare(
+  "SELECT id, name, email FROM users WHERE active = ? LIMIT ?"
+)
+  .bind(1, 50)
+  .all();
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    // Parameterized query
-    const { results } = await env.DB.prepare(
-      "SELECT id, name, email FROM users WHERE active = ? LIMIT ?"
-    )
-      .bind(1, 50)
-      .all();
+await env.DB.prepare("INSERT INTO users (name, email) VALUES (?, ?)")
+  .bind("Alice", "alice@example.com")
+  .run();
 
-    // Insert
-    await env.DB.prepare("INSERT INTO users (name, email) VALUES (?, ?)")
-      .bind("Alice", "alice@example.com")
-      .run();
-
-    // Batch multiple statements
-    await env.DB.batch([
-      env.DB.prepare("UPDATE users SET active = 0 WHERE last_login < ?").bind("2024-01-01"),
-      env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(Date.now()),
-    ]);
-
-    return Response.json(results);
-  },
-};
+await env.DB.batch([
+  env.DB.prepare("UPDATE users SET active = 0 WHERE last_login < ?").bind("2025-01-01"),
+  env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(Date.now()),
+]);
 ```
 
 ```bash
 # D1 CLI operations
-npx wrangler d1 create my-app
-npx wrangler d1 list
-npx wrangler d1 execute my-app --command="CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, active INTEGER DEFAULT 1)"
-npx wrangler d1 execute my-app --file=./migrations/001_init.sql
-npx wrangler d1 execute my-app --command="SELECT * FROM users" --json
+cf d1 create --name my-app
+cf d1 list
+cf d1 migrations apply <DATABASE_ID> --local     # apply ./migrations/*.sql locally
+cf d1 migrations apply <DATABASE_ID>             # apply migrations to remote DB
+cf d1 query <DATABASE_ID> --sql "SELECT * FROM users LIMIT 10"
+cf d1 raw <DATABASE_ID> --sql "SELECT 1" --local # use `raw` for local SQL queries
 ```
 
 ## Cron Triggers
 
-```toml
-# wrangler.toml
-[triggers]
-crons = [
-  "0 */6 * * *",   # Every 6 hours
-  "0 0 * * MON",   # Every Monday at midnight
-  "*/15 * * * *",  # Every 15 minutes
-]
+Declare schedules with `triggers.scheduled()` in `cloudflare.config.ts` and export a `scheduled` handler:
+
+```typescript
+// cloudflare.config.ts (excerpt)
+triggers: [
+  triggers.scheduled({ schedule: "0 */6 * * *" }),  // Every 6 hours
+  triggers.scheduled({ schedule: "0 0 * * MON" }),  // Mondays at midnight UTC
+],
 ```
 
 ```typescript
 // src/index.ts — scheduled handler
 export default {
-  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    switch (event.cron) {
-      case "0 */6 * * *":
-        ctx.waitUntil(cleanupExpiredSessions(env));
-        break;
-      case "0 0 * * MON":
-        ctx.waitUntil(generateWeeklyReport(env));
-        break;
+  async scheduled(controller, env, ctx) {
+    if (controller.cron === "0 */6 * * *") {
+      ctx.waitUntil(cleanupExpiredSessions(env));
     }
   },
-
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch() {
     return new Response("OK");
   },
-};
+} satisfies ExportedHandler<Env>;
 ```
 
 ## Durable Objects
 
-```toml
-# wrangler.toml
-[durable_objects]
-bindings = [
-  { name = "COUNTER", class_name = "Counter" }
-]
+Declare SQLite-backed Durable Objects under `worker.exports` and bind them under `worker.env` (or access same-Worker classes via `ctx.exports` with `compatibilityFlags: ["enable_ctx_exports"]`):
 
-[[migrations]]
-tag = "v1"
-new_classes = ["Counter"]
+```typescript
+// cloudflare.config.ts (excerpt)
+exports: {
+  Counter: exports.durableObject({ storage: "sqlite" }),
+},
+env: {
+  COUNTER: bindings.durableObject({ worker: "my-api", exportName: "Counter" }),
+},
 ```
 
 ```typescript
-// src/counter.ts — Durable Object class
-export class Counter {
-  state: DurableObjectState;
+// src/index.ts
+import { DurableObject } from "cloudflare:workers";
 
-  constructor(state: DurableObjectState) {
-    this.state = state;
+export class Counter extends DurableObject {
+  async increment(): Promise<number> {
+    const next = ((await this.ctx.storage.get<number>("count")) ?? 0) + 1;
+    await this.ctx.storage.put("count", next);
+    return next;
   }
-
-  async fetch(request: Request): Promise<Response> {
-    let count = (await this.state.storage.get<number>("count")) || 0;
-    count++;
-    await this.state.storage.put("count", count);
-    return Response.json({ count });
-  }
-}
-
-// src/index.ts — route to Durable Object
-interface Env {
-  COUNTER: DurableObjectNamespace;
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const id = env.COUNTER.idFromName("global-counter");
-    const stub = env.COUNTER.get(id);
-    return stub.fetch(request);
+  async fetch(_request, env) {
+    const stub = env.COUNTER.get(env.COUNTER.idFromName("global-counter"));
+    return Response.json({ count: await stub.increment() });
   },
-};
+} satisfies ExportedHandler<Env>;
 ```
 
-## Custom Routing
+## CI/CD with GitHub Actions
 
-```toml
-# Route to specific zones
-routes = [
-  { pattern = "api.example.com/v1/*", zone_name = "example.com" },
-  { pattern = "api.example.com/v2/*", zone_name = "example.com" },
-]
+Run `cf init .` locally and commit `cloudflare.config.ts` before configuring CI. Store `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)).
 
-# Or use custom domains (automatic SSL)
-# Dashboard: Workers > your-worker > Triggers > Custom Domains
+```yaml
+# .github/workflows/deploy.yml
+name: Deploy to Cloudflare Workers
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx cf build
+      - run: npx cf deploy --prebuilt --mode production --dry-run
+      - if: github.event_name == 'push'
+        run: npx cf deploy --prebuilt --mode production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
+
+For prebuilt static sites without a `cloudflare.config.ts`, replace the build/deploy steps with your static build command and `npx cf deploy ./dist`. For PR preview environments, run `npx cf previews deploy` on pull requests from trusted branches.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `Error 1101: Worker threw exception` | Unhandled error in fetch handler | Wrap handler in try/catch; check `wrangler tail` for stack trace |
-| `exceeded CPU time limit` | Worker exceeds 10ms CPU (free) or 30s (paid) | Optimize code; offload work with `ctx.waitUntil()` |
-| KV reads return stale data | KV is eventually consistent (~60s) | Use `cacheTtl` option or switch to Durable Objects for strong consistency |
-| `wrangler dev` binding errors | Local bindings not configured | Use `--remote` flag or configure `preview_id` in `wrangler.toml` |
-| Secret not found in Worker | Secret set for wrong environment | Verify with `wrangler secret list --env <env>` |
-| CORS errors from browser | Missing CORS headers in response | Add `Access-Control-Allow-Origin` headers; handle OPTIONS preflight |
-| Route not matching | Pattern does not include `/*` suffix | Add `/*` to catch all paths: `api.example.com/*` |
+| `Cannot use import statement outside a module` | Missing ESM config in `package.json` | Add `"type": "module"` to `package.json` |
+| `cloudflare.config.ts loading is not supported on Bun` | Running `cf` under Bun | Use Node.js 22.18+ (latest LTS or active release) |
+| `/api/*` returns `index.html` in an SPA | `notFoundHandling: "single-page-application"` intercepts browser navigations | Add `runWorkerFirst: ["/api/*"]` under `worker.assets` |
+| Prebuilt deploy rejects missing mode | Vite `cf build` records `mode: "production"` in `.cloudflare/output/v1/config.json` | Pass `--mode production` (or the matching build mode) to `cf deploy --prebuilt` |
+| `Error 1101: Worker threw exception` | Unhandled error in `fetch` handler | Wrap handler in `try/catch`; enable `observability: { enabled: true }` and run `cf observability tail --worker <name>` |
+| `Env` types missing in TypeScript | Dot-prefixed `.cloudflare/` excluded by wildcard `include` | Run `cf workers types` and include `.cloudflare/types` in `tsconfig.json` |
+| Secret missing in deployed Worker | Secret not uploaded for that Worker/mode | Deploy with `cf deploy --secrets-file .env.secrets` or verify via `cf workers secrets list --worker <name>` |
 
 ## Related Skills
 
-- [cloudflare-pages](../cloudflare-pages/) - Frontend deployments with Pages Functions
+- [cloudflare-pages](../cloudflare-pages/) - Existing Cloudflare Pages projects and Pages Functions
 - [cloudflare-r2](../cloudflare-r2/) - Object storage at the edge
 - [cloudflare-zero-trust](../cloudflare-zero-trust/) - Protect Worker endpoints with Access

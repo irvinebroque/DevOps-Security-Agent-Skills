@@ -11,13 +11,31 @@ metadata:
 
 Deploy frontend projects with preview builds, edge functions, and global CDN delivery on Cloudflare's network.
 
+## Starting a New Project? Use Cloudflare Workers
+
+For new static sites, SPAs, and full-stack web apps (including migrations from Vercel, Netlify, or GitHub Pages), start with [Cloudflare Workers](../cloudflare-workers/). Workers combines [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), preview deployments, Git-connected [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), and full Workers runtime bindings in one project using the [`cf` CLI](https://developers.cloudflare.com/cf/) and [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
+
+```bash
+# Install cf and auto-configure an existing framework project
+npm install --global cf
+cf init .              # detects framework and generates cloudflare.config.ts
+cf dev                 # local development server
+cf deploy              # production deployment
+cf previews deploy     # branch preview URL
+
+# Or deploy any prebuilt static output directory directly
+cf deploy ./dist
+```
+
+For Next.js applications on Cloudflare Workers, use [vinext](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)): run `npx vinext check`, `npx vinext init`, `npm run dev:vinext`, `npm run build:vinext`, and `npx @vinext/cloudflare deploy` (or `cf deploy ./out` for static exports).
+
+See the [cloudflare-workers](../cloudflare-workers/) skill for full configuration, bindings, and CI/CD guidance. Use the sections below when managing existing Cloudflare Pages projects.
+
 ## When to Use
 
-- Deploying static sites (React, Vue, Astro, Hugo, Next.js static export).
-- Full-stack applications using Pages Functions for server-side logic.
-- Projects that need automatic preview deployments per pull request.
-- Teams that want zero-config CDN with custom domain and TLS.
-- Migrating from Vercel, Netlify, or GitHub Pages to Cloudflare's ecosystem.
+- Maintaining existing static sites (React, Vue, Astro, Hugo, Next.js static export) hosted on Cloudflare Pages.
+- Maintaining full-stack applications using Pages Functions (`functions/`) for server-side logic.
+- Managing Cloudflare Pages preview deployments, `_headers`/`_redirects`, custom domains, or Wrangler Pages CI pipelines.
 
 ## Prerequisites
 
@@ -86,10 +104,12 @@ Cloudflare auto-detects frameworks. Override if needed:
 |------------|----------------------|------------------|
 | React CRA  | `npm run build`      | `build`          |
 | Vite       | `npm run build`      | `dist`           |
-| Next.js    | `npx @cloudflare/next-on-pages` | `.vercel/output/static` |
+| Next.js (static export) | `npm run build` (`output: "export"`) | `out` |
 | Astro      | `npm run build`      | `dist`           |
 | Hugo       | `hugo`               | `public`         |
 | SvelteKit  | `npm run build`      | `.svelte-kit/cloudflare` |
+
+For full-stack Next.js (App Router, SSR, Server Actions), deploy to [Cloudflare Workers](../cloudflare-workers/) with [vinext](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)).
 
 ## Preview Deployments
 
@@ -296,7 +316,7 @@ jobs:
 
 ## Related Skills
 
-- [cloudflare-workers](../cloudflare-workers/) - Edge backend logic and API routes
+- [cloudflare-workers](../cloudflare-workers/) - Static sites, full-stack apps, edge APIs, and previews with the `cf` CLI
 - [cloudflare-r2](../cloudflare-r2/) - Object storage for assets and uploads
 - [cloudflare-zero-trust](../cloudflare-zero-trust/) - Protect preview deployments with Access policies
 - [cdn-setup](../../networking/cdn-setup/) - General CDN configuration patterns
