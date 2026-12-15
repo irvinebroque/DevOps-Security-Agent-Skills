@@ -9,7 +9,7 @@ metadata:
 
 # Cloudflare Workers
 
-Deploy static sites, full-stack web applications, APIs, and edge middleware to Cloudflare's global network with sub-millisecond cold starts, [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), preview URLs, and Git-connected [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
+Deploy static sites, full-stack web applications, APIs, and edge middleware to Cloudflare's global network with [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), preview URLs, and Git-connected [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
 
 ## When to Use
 
@@ -21,9 +21,9 @@ Deploy static sites, full-stack web applications, APIs, and edge middleware to C
 
 ## Prerequisites
 
-- Node.js 22.18+ (latest LTS or active release; Bun is not supported for loading [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/)).
+- Latest patch of a supported Node.js LTS release (Bun is not supported for loading [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/)).
 - `"type": "module"` in `package.json`.
-- Cloudflare CLI ([`cf`](https://developers.cloudflare.com/cf/)): `npm install --global cf` (or add locally with `npm install --save-dev cf` when importing `cf/config`).
+- Cloudflare CLI ([`cf`](https://developers.cloudflare.com/cf/)): `npm install --global cf@latest`. Importing `cf/config` also needs the local dependency (`npm install --save-dev cf@latest`, normally added by `cf init`).
 - Cloudflare account (free plan supports 100,000 Worker requests/day and unlimited static asset requests).
 - Authenticated via `cf auth login` locally, or `CLOUDFLARE_API_TOKEN` (+ `CLOUDFLARE_ACCOUNT_ID`) in CI.
 
@@ -33,7 +33,7 @@ Deploy static sites, full-stack web applications, APIs, and edge middleware to C
 
 ```bash
 # 1. Existing app or framework project — auto-detect and configure
-cf init .        # generates cloudflare.config.ts, installs cf + @cloudflare/vite-plugin, adds scripts
+cf init .        # generates cloudflare.config.ts and sets up the detected framework
 cf dev           # start local dev server (Local Explorer at /cdn-cgi/local/explorer)
 cf auth login    # authenticate in browser (skip if CLOUDFLARE_API_TOKEN is set)
 cf deploy        # build and deploy to Cloudflare Workers
@@ -82,7 +82,7 @@ cf dev --port 8788
 cf build
 cf deploy --dry-run
 
-# Deploy a named mode (for example, staging)
+# Use a config that selects a separate staging Worker for this mode
 cf deploy --mode staging
 
 # Deploy a branch preview URL
@@ -240,7 +240,7 @@ await env.MY_KV.delete("session:abc");
 ```
 
 ```bash
-# KV CLI operations (add --local to target .cloudflare/state/v3 during development)
+# KV CLI operations (add --local to key commands for local development)
 cf kv namespaces create --title MY_KV
 cf kv namespaces list
 cf kv keys put "config:feature-flags" --namespace-id abc123def456 --body '{"darkMode":true}'
@@ -289,7 +289,7 @@ cf d1 raw <DATABASE_ID> --sql "SELECT 1" --local # use `raw` for local SQL queri
 
 ## Cron Triggers
 
-Declare schedules with `triggers.scheduled()` in `cloudflare.config.ts` and export a `scheduled` handler:
+Import `triggers` from `cf/config`, declare schedules with `triggers.scheduled()` in `cloudflare.config.ts` and export a `scheduled` handler:
 
 ```typescript
 // cloudflare.config.ts (excerpt)
@@ -315,7 +315,7 @@ export default {
 
 ## Durable Objects
 
-Declare SQLite-backed Durable Objects under `worker.exports` and bind them under `worker.env` (or access same-Worker classes via `ctx.exports` with `compatibilityFlags: ["enable_ctx_exports"]`):
+Import `exports` and `bindings` from `cf/config`. Declare SQLite-backed Durable Objects under `worker.exports` and bind them under `worker.env` (or access same-Worker classes via `ctx.exports` with `compatibilityFlags: ["enable_ctx_exports"]`):
 
 ```typescript
 // cloudflare.config.ts (excerpt)
@@ -349,7 +349,7 @@ export default {
 
 ## CI/CD with GitHub Actions
 
-Run `cf init .` locally and commit `cloudflare.config.ts` before configuring CI. Store `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)).
+Run `cf init .` locally and commit `cloudflare.config.ts`, the package manifest and the lockfile before configuring CI. Store `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets (see [Use `cf` in CI](https://developers.cloudflare.com/cf/ci/)).
 
 ```yaml
 # .github/workflows/deploy.yml
@@ -372,9 +372,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx cf build
-      - run: npx cf deploy --prebuilt --mode production --dry-run
+      - run: npx cf deploy --prebuilt --dry-run
       - if: github.event_name == 'push'
-        run: npx cf deploy --prebuilt --mode production
+        run: npx cf deploy --prebuilt
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -387,9 +387,9 @@ For prebuilt static sites without a `cloudflare.config.ts`, replace the build/de
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | `Cannot use import statement outside a module` | Missing ESM config in `package.json` | Add `"type": "module"` to `package.json` |
-| `cloudflare.config.ts loading is not supported on Bun` | Running `cf` under Bun | Use Node.js 22.18+ (latest LTS or active release) |
+| `cloudflare.config.ts loading is not supported on Bun` | Running `cf` under Bun | Use the latest patch of a supported Node.js LTS release |
 | `/api/*` returns `index.html` in an SPA | `notFoundHandling: "single-page-application"` intercepts browser navigations | Add `runWorkerFirst: ["/api/*"]` under `worker.assets` |
-| Prebuilt deploy rejects missing mode | Vite `cf build` records `mode: "production"` in `.cloudflare/output/v1/config.json` | Pass `--mode production` (or the matching build mode) to `cf deploy --prebuilt` |
+| Prebuilt deploy rejects a mode mismatch | The requested mode differs from the recorded build mode | Omit `--mode` on `cf deploy --prebuilt` to reuse the recorded mode |
 | `Error 1101: Worker threw exception` | Unhandled error in `fetch` handler | Wrap handler in `try/catch`; enable `observability: { enabled: true }` and run `cf observability tail --worker <name>` |
 | `Env` types missing in TypeScript | Dot-prefixed `.cloudflare/` excluded by wildcard `include` | Run `cf workers types` and include `.cloudflare/types` in `tsconfig.json` |
 | Secret missing in deployed Worker | Secret not uploaded for that Worker/mode | Deploy with `cf deploy --secrets-file .env.secrets` or verify via `cf workers secrets list --worker <name>` |

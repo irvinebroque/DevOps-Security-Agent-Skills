@@ -16,8 +16,9 @@ Deploy frontend projects with preview builds, edge functions, and global CDN del
 For new static sites, SPAs, and full-stack web apps (including migrations from Vercel, Netlify, or GitHub Pages), start with [Cloudflare Workers](../cloudflare-workers/). Workers combines [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), preview deployments, Git-connected [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), and full Workers runtime bindings in one project using the [`cf` CLI](https://developers.cloudflare.com/cf/) and [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
 
 ```bash
-# Install cf and auto-configure an existing framework project
-npm install --global cf
+# Set up a Workers project on a current Node.js LTS (not a Pages migration)
+npm install --global cf@latest
+cf auth login
 cf init .              # detects framework and generates cloudflare.config.ts
 cf dev                 # local development server
 cf deploy              # production deployment
