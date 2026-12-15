@@ -341,8 +341,8 @@ No agent? No problem. Browse the skills, copy the configs, run the scripts. MIT 
 ### Cloudflare
 | Skill | Description |
 |-------|-------------|
-| [cloudflare-workers](infrastructure/cloudflare/cloudflare-workers/) | Edge functions and APIs with Wrangler |
-| [cloudflare-pages](infrastructure/cloudflare/cloudflare-pages/) | Static/full-stack deployments with previews |
+| [cloudflare-workers](infrastructure/cloudflare/cloudflare-workers/) | Static sites, full-stack apps, edge APIs, and previews with the `cf` CLI |
+| [cloudflare-pages](infrastructure/cloudflare/cloudflare-pages/) | Cloudflare Pages projects, preview deployments, and Pages Functions |
 | [cloudflare-r2](infrastructure/cloudflare/cloudflare-r2/) | S3-compatible object storage without egress fees |
 | [cloudflare-zero-trust](infrastructure/cloudflare/cloudflare-zero-trust/) | Access policies and private app protection |
 
