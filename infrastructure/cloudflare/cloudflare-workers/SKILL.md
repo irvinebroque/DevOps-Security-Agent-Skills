@@ -32,7 +32,7 @@ Deploy static sites, full-stack web applications, APIs, and edge middleware to C
 `cf` automatically detects supported frameworks and static outputs—you do not need to hand-author a configuration file to get started.
 
 ```bash
-# 1. Existing app or framework project — auto-detect and configure
+# 1. Existing supported framework project — auto-detect and configure
 cf init .        # generates cloudflare.config.ts and sets up the detected framework
 cf dev           # start local dev server (Local Explorer at /cdn-cgi/local/explorer)
 cf auth login    # authenticate in browser (skip if CLOUDFLARE_API_TOKEN is set)
@@ -46,6 +46,7 @@ cf deploy
 
 # 3. Prebuilt static site directory (Hugo, Zola, MkDocs, Vite < 7, or any SSG)
 npm run build    # or: hugo / zola build / mkdocs build
+# Use the site’s own preview command and actual output (e.g. ./public for Hugo, ./site for MkDocs)
 cf deploy ./dist # deploys static files directly as an assets-only Worker
 ```
 
@@ -380,7 +381,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-For prebuilt static sites without a `cloudflare.config.ts`, replace the build/deploy steps with your static build command and `npx cf deploy ./dist`. For PR preview environments, run `npx cf previews deploy` on pull requests from trusted branches.
+For static sites without a supported build tool, even after `cf init .`, use the site’s own build command and `npx cf deploy ./dist` (replace `dist` with the actual output directory). For trusted PRs, use `npx cf previews deploy ./dist` for those static builds, or `npx cf previews deploy` for configured framework projects.
 
 ## Troubleshooting
 

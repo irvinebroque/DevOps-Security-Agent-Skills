@@ -16,7 +16,7 @@ Deploy frontend projects with preview builds, edge functions, and global CDN del
 For new static sites, SPAs, and full-stack web apps (including migrations from Vercel, Netlify, or GitHub Pages), start with [Cloudflare Workers](../cloudflare-workers/). Workers combines [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), preview deployments, Git-connected [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), and full Workers runtime bindings in one project using the [`cf` CLI](https://developers.cloudflare.com/cf/) and [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
 
 ```bash
-# Set up a Workers project on a current Node.js LTS (not a Pages migration)
+# Set up Workers for a supported framework on a current Node.js LTS (not a Pages migration)
 npm install --global cf@latest
 cf auth login
 cf init .              # detects framework and generates cloudflare.config.ts
@@ -24,8 +24,9 @@ cf dev                 # local development server
 cf deploy              # production deployment
 cf previews deploy     # branch preview URL
 
-# Or deploy any prebuilt static output directory directly
+# Or use the site’s own build and preview tools, then pass the static output directory
 cf deploy ./dist
+cf previews deploy ./dist  # preview instead of production
 ```
 
 For Next.js applications on Cloudflare Workers, use [vinext](https://vinext.dev/) ([Next.js on Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/)): run `npx vinext check`, `npx vinext init`, `npm run dev:vinext`, `npm run build:vinext`, and `npx @vinext/cloudflare deploy` (or `cf deploy ./out` for static exports).
